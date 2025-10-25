@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lista de Dansas - Festividad de la Candelaria</title>
+    <script>
+        async function loadDances(query = '') {
+            try {
+                let url = 'http://localhost:8080/api/concursos';
+                if (query) {
+                    url = `http://localhost:8080/api/concursos/search?q=${encodeURIComponent(query)}`;
+                }
+                
+                const response = await fetch(url);
+                const dances = await response.json();
+                
+                const dancesTable = document.getElementById('dances-table');
+                dancesTable.innerHTML = '';
+                
+                // Create table header
+                const headerRow = document.createElement('tr');
+                headerRow.innerHTML = `
+                    <th>Conjunto</th>
+                    <th>Categoría</th>
+                    <th>Orden Concurso</th>
+                    <th>Acción</th>
+                `;
+                dancesTable.appendChild(headerRow);
+                
+                // Create table rows for each dance
+                dances.forEach(dance => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td>${dance.conjunto}</td>
+                        <td>${dance.categoria || 'N/A'}</td>
+                        <td>${dance.orden_concurso}</td>
+                        <td>${dance.accion || 'N/A'}</td>
+                    `;
+                    dancesTable.appendChild(row);
+                });
+                
+                // If no results found
+                if (dances.length === 0 && query) {
+                    const noResultsRow = document.createElement('tr');
+                    noResultsRow.innerHTML = `<td colspan="4">No se encontraron dansas que coincidan con "${query}"</td>`;
+                    dancesTable.appendChild(noResultsRow);
+                }
+            } catch (error) {
+                console.error('Error loading dances:', error);
+                document.getElementById('dances-table').innerHTML = '<tr><td colspan="4">Error al cargar las dansas</td></tr>';
+            }
+        }
+        
+        function goBack() {
+            window.location.href = 'pantalla_principal.html';
+        }
+        
+        function handleSearch(event) {
+            event.preventDefault();
+            const searchInput = document.getElementById('search-input');
+            const query = searchInput.value.trim();
+            loadDances(query);
+        }
+        
+        // Load all dances when page loads
+        window.onload = function() {
+            loadDances();
+        };
+    </script>
+    <style>
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+        th {
+            background-color: #f2f2f2;
+        }
+        tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+        .search-container {
+            margin: 20px 0;
+        }
+        #search-input {
+            padding: 8px;
+            width: 300px;
+            margin-right: 10px;
+        }
+        #search-button {
+            padding: 8px 15px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <h1>Lista de Dansas</h1>
+    <button onclick="goBack()">Volver</button>
+    
+    <div class="search-container">
+        <form onsubmit="handleSearch(event)">
+            <input type="text" id="search-input" placeholder="Buscar dansas por conjunto, categoría o acción...">
+            <button type="submit" id="search-button">Buscar</button>
+        </form>
+    </div>
+    
+    <table>
+        <tbody id="dances-table">
+            <tr>
+                <td colspan="4">Cargando dansas...</td>
+            </tr>
+        </tbody>
+    </table>
+</body>
+</html>

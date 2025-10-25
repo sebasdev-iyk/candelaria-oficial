@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Entradas - Festividad de la Candelaria</title>
+    <style>
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+        th {
+            background-color: #f2f2f2;
+        }
+        tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+        button {
+            padding: 5px 10px;
+            cursor: pointer;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.4);
+        }
+        .modal-content {
+            background-color: #fefefe;
+            margin: 15% auto;
+            padding: 20px;
+            border: 1px solid #888;
+            width: 400px;
+            border-radius: 8px;
+        }
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .close:hover {
+            color: black;
+        }
+        .ticket-confirmation {
+            display: none;
+            background-color: white;
+            margin: 5% auto;
+            padding: 20px;
+            border: 1px solid #ccc;
+            width: 500px;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+        }
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        .ticket-info {
+            margin: 15px 0;
+            padding: 10px;
+            border: 1px solid #eee;
+            background-color: #f9f9f9;
+        }
+        .action-buttons {
+            margin-top: 20px;
+            text-align: center;
+        }
+        .action-buttons button {
+            margin: 0 10px;
+            padding: 10px 20px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Entradas</h1>
+    <button onclick="goBack()">Volver</button>
+    <table>
+        <tbody id="tickets-table">
+            <tr>
+                <td colspan="4">Cargando precios de entradas...</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <!-- Modal de compra -->
+    <div id="purchaseModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h2>Comprar Entrada</h2>
+            <form id="purchaseForm">
+                <div class="form-group">
+                    <label for="ticketType">Tipo de Entrada:</label>
+                    <input type="text" id="ticketType" readonly>
+                </div>
+                <div class="form-group">
+                    <label for="ticketPrice">Precio (S/):</label>
+                    <input type="text" id="ticketPrice" readonly>
+                </div>
+                <div class="form-group">
+                    <label for="availableStock">Stock Disponible:</label>
+                    <input type="text" id="availableStock" readonly>
+                </div>
+                <div class="form-group">
+                    <label for="quantity">Cantidad de Entradas:</label>
+                    <input type="number" id="quantity" min="1" value="1" max="10" required>
+                </div>
+                <button type="submit">Confirmar Compra</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Pantalla de confirmación de ticket -->
+    <div id="ticketConfirmation" class="ticket-confirmation">
+        <h2>Confirmación de Compra</h2>
+        <div class="ticket-info">
+            <h3>Detalles de tu entrada:</h3>
+            <p><strong>Zona:</strong> <span id="confirmationZona"></span></p>
+            <p><strong>Cantidad:</strong> <span id="confirmationCantidad"></span></p>
+            <p><strong>Precio Unitario:</strong> S/ <span id="confirmationPrecio"></span></p>
+            <p><strong>Monto Total:</strong> S/ <span id="confirmationTotal"></span></p>
+            <p><strong>Fecha de Compra:</strong> <span id="confirmationFecha"></span></p>
+        </div>
+        <div class="action-buttons">
+            <button onclick="downloadTicket()">Descargar</button>
+            <button onclick="goBackToTickets()">Regresar</button>
+        </div>
+    </div>
+
+    <script>
+        let selectedTicket = null;
+        
+        async function loadTicketPrices() {
+            try {
+                const response = await fetch('http://localhost:8081/api/tipos-entrada');
+                const ticketTypes = await response.json();
+                
+                const ticketsTable = document.getElementById('tickets-table');
+                ticketsTable.innerHTML = '';
+                
+                // Create table header
+                const headerRow = document.createElement('tr');
+                headerRow.innerHTML = `
+                    <th>Zona</th>
+                    <th>Precio (S/)</th>
+                    <th>Stock Disponible</th>
+                    <th>Acción</th>
+                `;
+                ticketsTable.appendChild(headerRow);
+                
+                // Create table rows for each ticket type
+                ticketTypes.forEach(ticket => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td>${ticket.zona}</td>
+                        <td>${ticket.precio.toFixed(2)}</td>
+                        <td>${ticket.stock_actual}</td>
+                        <td><button onclick="openModal(${ticket.id}, '${ticket.zona}', ${ticket.precio}, ${ticket.stock_actual})">Comprar</button></td>
+                    `;
+                    ticketsTable.appendChild(row);
+                });
+            } catch (error) {
+                console.error('Error loading ticket prices:', error);
+                document.getElementById('tickets-table').innerHTML = '<tr><td colspan="4">Error al cargar los precios de entradas</td></tr>';
+            }
+        }
+        
+        function openModal(id, zona, precio, stock) {
+            selectedTicket = { id, zona, precio, stock };
+            
+            document.getElementById('ticketType').value = zona;
+            document.getElementById('ticketPrice').value = precio.toFixed(2);
+            document.getElementById('availableStock').value = stock;
+            document.getElementById('quantity').value = 1;
+            document.getElementById('quantity').max = stock;
+            
+            document.getElementById('purchaseModal').style.display = 'block';
+        }
+        
+        function closeModal() {
+            document.getElementById('purchaseModal').style.display = 'none';
+        }
+        
+        async function confirmPurchase(event) {
+            event.preventDefault();
+            
+            const quantity = parseInt(document.getElementById('quantity').value);
+            if (quantity > selectedTicket.stock) {
+                alert('La cantidad solicitada excede el stock disponible');
+                return;
+            }
+            
+            // Get the current event (first event for now)
+            let eventos = [];
+            try {
+                const response = await fetch('http://localhost:8081/api/eventos');
+                eventos = await response.json();
+            } catch (error) {
+                console.error('Error loading eventos:', error);
+            }
+            
+            const idEvento = eventos.length > 0 ? eventos[0].id : 1; // Use first event or default to 1
+            const montoTotal = selectedTicket.precio * quantity;
+            
+            // Prepare the purchase data with quantity
+            const ventaData = {
+                id_tipo_entrada: selectedTicket.id,
+                id_evento: idEvento,
+                monto_pagado: montoTotal,
+                cantidad: quantity
+            };
+            
+            try {
+                const response = await fetch('http://localhost:8081/api/ventas', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(ventaData)
+                });
+                
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.message || `Error en la compra: ${response.status}`);
+                }
+                
+                // Show confirmation screen
+                document.getElementById('confirmationZona').textContent = selectedTicket.zona;
+                document.getElementById('confirmationCantidad').textContent = quantity;
+                document.getElementById('confirmationPrecio').textContent = selectedTicket.precio.toFixed(2);
+                document.getElementById('confirmationTotal').textContent = montoTotal.toFixed(2);
+                document.getElementById('confirmationFecha').textContent = new Date().toLocaleString();
+                
+                document.getElementById('tickets-table').style.display = 'none';
+                document.querySelector('button[onclick="goBack\\(\\)"]').style.display = 'none';
+                document.querySelector('h1').style.display = 'none';
+                document.getElementById('ticketConfirmation').style.display = 'block';
+                
+                closeModal();
+            } catch (error) {
+                console.error('Error en la compra:', error);
+                alert('Hubo un error al procesar la compra. Por favor, inténtalo de nuevo: ' + error.message);
+            }
+        }
+        
+        function downloadTicket() {
+            // For now this doesn't do anything
+            alert('Funcionalidad de descarga no implementada aún');
+        }
+        
+        function goBackToTickets() {
+            document.getElementById('ticketConfirmation').style.display = 'none';
+            document.getElementById('tickets-table').style.display = 'table';
+            document.querySelector('button[onclick="goBack\\(\\)"]').style.display = 'block';
+            document.querySelector('h1').style.display = 'block';
+            
+            // Reload ticket prices to update stock
+            loadTicketPrices();
+        }
+        
+        function goBack() {
+            window.location.href = 'pantalla_principal.html';
+        }
+        
+        // Load ticket prices when page loads
+        window.onload = function() {
+            loadTicketPrices();
+        };
+        
+        // Close modal when clicking outside of it
+        window.onclick = function(event) {
+            const modal = document.getElementById('purchaseModal');
+            if (event.target === modal) {
+                closeModal();
+            }
+        }
+        
+        // Add event listener to the form
+        document.getElementById('purchaseForm').addEventListener('submit', confirmPurchase);
+    </script>
+</body>
+</html>

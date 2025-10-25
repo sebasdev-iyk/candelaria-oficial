@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Festividad de la Candelaria</title>
+    <style>
+        .screen {
+            padding: 20px;
+        }
+        .ticket-item {
+            margin-bottom: 15px;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+        .button-container {
+            margin: 20px 0;
+        }
+        button {
+            margin: 5px;
+            padding: 10px 15px;
+            cursor: pointer;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.4);
+        }
+        .modal-content {
+            background-color: #fefefe;
+            margin: 15% auto;
+            padding: 20px;
+            border: 1px solid #888;
+            width: 400px;
+            border-radius: 8px;
+        }
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .close:hover {
+            color: black;
+        }
+        .ticket-confirmation {
+            display: none;
+            background-color: white;
+            margin: 5% auto;
+            padding: 20px;
+            border: 1px solid #ccc;
+            width: 500px;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+        }
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        .ticket-info {
+            margin: 15px 0;
+            padding: 10px;
+            border: 1px solid #eee;
+            background-color: #f9f9f9;
+        }
+        .action-buttons {
+            margin-top: 20px;
+            text-align: center;
+        }
+        .action-buttons button {
+            margin: 0 10px;
+            padding: 10px 20px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Main Screen -->
+    <div id="pantalla_principal" class="screen">
+        <h1>Festividad de la Candelaria</h1>
+        <div class="button-container">
+            <button onclick="showScreen('entradas')">Comprar Entradas</button>
+            <button onclick="showScreen('lista_dansas')">Lista de Dansas</button>
+        </div>
+    </div>
+
+    <!-- Dances List Screen -->
+    <div id="lista_dansas" class="screen" style="display:none;">
+        <h1>Lista de Dansas</h1>
+        <button onclick="showScreen('pantalla_principal')">Volver</button>
+        <div id="dances-list">
+            <p>Cargando dansas...</p>
+        </div>
+    </div>
+
+    <!-- Tickets Screen -->
+    <div id="entradas" class="screen" style="display:none;">
+        <h1>Entradas</h1>
+        <button onclick="showScreen('pantalla_principal')">Volver</button>
+        <div id="tickets-list">
+            <p>Cargando precios de entradas...</p>
+        </div>
+    </div>
+
+    <!-- Modal de compra -->
+    <div id="purchaseModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h2>Comprar Entrada</h2>
+            <form id="purchaseForm">
+                <div class="form-group">
+                    <label for="ticketType">Tipo de Entrada:</label>
+                    <input type="text" id="ticketType" readonly>
+                </div>
+                <div class="form-group">
+                    <label for="ticketPrice">Precio (S/):</label>
+                    <input type="text" id="ticketPrice" readonly>
+                </div>
+                <div class="form-group">
+                    <label for="availableStock">Stock Disponible:</label>
+                    <input type="text" id="availableStock" readonly>
+                </div>
+                <div class="form-group">
+                    <label for="quantity">Cantidad de Entradas:</label>
+                    <input type="number" id="quantity" min="1" value="1" max="10" required>
+                </div>
+                <button type="submit">Confirmar Compra</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Pantalla de confirmación de ticket -->
+    <div id="ticketConfirmation" class="ticket-confirmation">
+        <h2>Confirmación de Compra</h2>
+        <div class="ticket-info">
+            <h3>Detalles de tu entrada:</h3>
+            <p><strong>Zona:</strong> <span id="confirmationZona"></span></p>
+            <p><strong>Cantidad:</strong> <span id="confirmationCantidad"></span></p>
+            <p><strong>Precio Unitario:</strong> S/ <span id="confirmationPrecio"></span></p>
+            <p><strong>Monto Total:</strong> S/ <span id="confirmationTotal"></span></p>
+            <p><strong>Fecha de Compra:</strong> <span id="confirmationFecha"></span></p>
+        </div>
+        <div class="action-buttons">
+            <button onclick="downloadTicket()">Descargar</button>
+            <button onclick="goBackToTickets()">Regresar</button>
+        </div>
+    </div>
+
+    <script>
+        // Function to navigate between screens
+        function showScreen(screenId) {
+            // Hide all screens
+            document.querySelectorAll('.screen').forEach(screen => {
+                screen.style.display = 'none';
+            });
+            
+            // Show the requested screen
+            document.getElementById(screenId).style.display = 'block';
+            
+            // If we're showing the dances list, fetch and display the data
+            if (screenId === 'lista_dansas') {
+                loadDances();
+            }
+            
+            // If we're showing the tickets, fetch and display ticket prices
+            if (screenId === 'entradas') {
+                loadTicketPrices();
+            }
+        }
+        
+        // Load dances from the backend API
+        async function loadDances() {
+            try {
+                const response = await fetch('http://localhost:8080/api/concursos');
+                const dances = await response.json();
+                
+                const dancesList = document.getElementById('dances-list');
+                dancesList.innerHTML = '';
+                
+                dances.forEach(dance => {
+                    const danceElement = document.createElement('div');
+                    danceElement.className = 'dance-item';
+                    danceElement.innerHTML = `
+                        <h3>${dance.conjunto}</h3>
+                        <p>Categoría: ${dance.categoria || 'N/A'}</p>
+                        <p>Orden Concurso: ${dance.orden_concurso}</p>
+                        <p>Acción: ${dance.accion || 'N/A'}</p>
+                        <hr>
+                    `;
+                    dancesList.appendChild(danceElement);
+                });
+            } catch (error) {
+                console.error('Error loading dances:', error);
+                document.getElementById('dances-list').innerHTML = '<p>Error al cargar las dansas</p>';
+            }
+        }
+        
+        let selectedTicket = null;
+        
+        // Load ticket prices from the backend API
+        async function loadTicketPrices() {
+            try {
+                const response = await fetch('http://localhost:8081/api/tipos-entrada');
+                const ticketTypes = await response.json();
+                
+                const ticketsList = document.getElementById('tickets-list');
+                ticketsList.innerHTML = '';
+                
+                ticketTypes.forEach(ticket => {
+                    const ticketElement = document.createElement('div');
+                    ticketElement.className = 'ticket-item';
+                    ticketElement.innerHTML = `
+                        <h3>${ticket.zona}</h3>
+                        <p>Precio: S/ ${ticket.precio.toFixed(2)}</p>
+                        <p>Stock disponible: ${ticket.stock_actual}</p>
+                        <button onclick="openModal(${ticket.id}, '${ticket.zona}', ${ticket.precio}, ${ticket.stock_actual})">Comprar Entrada</button>
+                        <hr>
+                    `;
+                    ticketsList.appendChild(ticketElement);
+                });
+            } catch (error) {
+                console.error('Error loading ticket prices:', error);
+                document.getElementById('tickets-list').innerHTML = '<p>Error al cargar los precios de entradas</p>';
+            }
+        }
+        
+        function openModal(id, zona, precio, stock) {
+            selectedTicket = { id, zona, precio, stock };
+            
+            document.getElementById('ticketType').value = zona;
+            document.getElementById('ticketPrice').value = precio.toFixed(2);
+            document.getElementById('availableStock').value = stock;
+            document.getElementById('quantity').value = 1;
+            document.getElementById('quantity').max = stock;
+            
+            document.getElementById('purchaseModal').style.display = 'block';
+        }
+        
+        function closeModal() {
+            document.getElementById('purchaseModal').style.display = 'none';
+        }
+        
+        async function confirmPurchase(event) {
+            event.preventDefault();
+            
+            const quantity = parseInt(document.getElementById('quantity').value);
+            if (quantity > selectedTicket.stock) {
+                alert('La cantidad solicitada excede el stock disponible');
+                return;
+            }
+            
+            // Get the current event (first event for now)
+            let eventos = [];
+            try {
+                const response = await fetch('http://localhost:8081/api/eventos');
+                eventos = await response.json();
+            } catch (error) {
+                console.error('Error loading eventos:', error);
+            }
+            
+            const idEvento = eventos.length > 0 ? eventos[0].id : 1; // Use first event or default to 1
+            const montoTotal = selectedTicket.precio * quantity;
+            
+            // Prepare the purchase data with quantity
+            const ventaData = {
+                id_tipo_entrada: selectedTicket.id,
+                id_evento: idEvento,
+                monto_pagado: montoTotal,
+                cantidad: quantity
+            };
+            
+            try {
+                const response = await fetch('http://localhost:8081/api/ventas', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(ventaData)
+                });
+                
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.message || `Error en la compra: ${response.status}`);
+                }
+                
+                // Show confirmation screen
+                document.getElementById('confirmationZona').textContent = selectedTicket.zona;
+                document.getElementById('confirmationCantidad').textContent = quantity;
+                document.getElementById('confirmationPrecio').textContent = selectedTicket.precio.toFixed(2);
+                document.getElementById('confirmationTotal').textContent = montoTotal.toFixed(2);
+                document.getElementById('confirmationFecha').textContent = new Date().toLocaleString();
+                
+                document.getElementById('tickets-list').style.display = 'none';
+                document.querySelector('#entradas > button').style.display = 'none';
+                document.querySelector('#entradas > h1').style.display = 'none';
+                document.getElementById('ticketConfirmation').style.display = 'block';
+                
+                closeModal();
+            } catch (error) {
+                console.error('Error en la compra:', error);
+                alert('Hubo un error al procesar la compra. Por favor, inténtalo de nuevo: ' + error.message);
+            }
+        }
+        
+        function downloadTicket() {
+            // For now this doesn't do anything
+            alert('Funcionalidad de descarga no implementada aún');
+        }
+        
+        function goBackToTickets() {
+            document.getElementById('ticketConfirmation').style.display = 'none';
+            document.getElementById('tickets-list').style.display = 'block';
+            document.querySelector('#entradas > button').style.display = 'block';
+            document.querySelector('#entradas > h1').style.display = 'block';
+            
+            // Reload ticket prices to update stock
+            loadTicketPrices();
+        }
+        
+        // Initialize the app - show the main screen by default
+        window.onload = function() {
+            showScreen('pantalla_principal');
+        };
+        
+        // Close modal when clicking outside of it
+        window.onclick = function(event) {
+            const modal = document.getElementById('purchaseModal');
+            if (event.target === modal) {
+                closeModal();
+            }
+        }
+        
+        // Add event listener to the form
+        document.getElementById('purchaseForm').addEventListener('submit', confirmPurchase);
+    </script>
+</body>
+</html>
