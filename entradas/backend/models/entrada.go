@@ -20,4 +20,16 @@ type Venta struct {
 	IDEVENTO       int     `json:"id_evento"`
 	FechaVenta     string  `json:"fecha_venta"`
 	MontoPagado    float64 `json:"monto_pagado"`
+	UserID         int     `json:"user_id,omitempty"` // Added to associate the purchase with a user
+}
+
+// UserTicket represents a ticket purchased by a user
+type UserTicket struct {
+	ID            int    `json:"id"`
+	UserID        int    `json:"user_id"`
+	VentaID       int    `json:"venta_id"`
+	EventoNombre  string `json:"evento_nombre"`
+	Zona          string `json:"zona"`
+	FechaEvento   string `json:"fecha_evento"`
+	FechaCompra   string `json:"fecha_compra"`
 }

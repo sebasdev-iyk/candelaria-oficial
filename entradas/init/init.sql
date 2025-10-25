@@ -8,6 +8,14 @@ CREATE USER candelaria_entradas WITH PASSWORD 'candelaria_entradas';
 GRANT ALL PRIVILEGES ON DATABASE candelaria_entradas TO candelaria_entradas;
 GRANT ALL ON SCHEMA public TO candelaria_entradas;
 
+CREATE TABLE IF NOT EXISTS usuarios (
+    id SERIAL PRIMARY KEY,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    full_name VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS eventos (
     id SERIAL PRIMARY KEY,
     nombre_evento VARCHAR(255) NOT NULL DEFAULT 'Festividad de la Candelaria',
@@ -28,8 +36,10 @@ CREATE TABLE IF NOT EXISTS ventas (
     id_evento INT NOT NULL,
     fecha_venta TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     monto_pagado DECIMAL(10, 2) NOT NULL,
+    user_id INT,
     FOREIGN KEY (id_tipo_entrada) REFERENCES tipos_entrada(id) ON DELETE RESTRICT,
-    FOREIGN KEY (id_evento) REFERENCES eventos(id) ON DELETE RESTRICT
+    FOREIGN KEY (id_evento) REFERENCES eventos(id) ON DELETE RESTRICT,
+    FOREIGN KEY (user_id) REFERENCES usuarios(id) ON DELETE SET NULL
 );
 
 -- Insertar las zonas y precios

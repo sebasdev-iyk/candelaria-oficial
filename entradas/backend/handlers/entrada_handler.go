@@ -3,11 +3,13 @@ package handlers
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"candelaria-entradas-backend/db"
 	"candelaria-entradas-backend/models"
+	"candelaria-entradas-backend/utils"
 )
 
 func GetEventos(w http.ResponseWriter, r *http.Request) {
@@ -145,43 +147,120 @@ func CreateTipoEntrada(w http.ResponseWriter, r *http.Request) {
 }
 
 func CreateVenta(w http.ResponseWriter, r *http.Request) {
-	var v models.Venta
-	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+	// Extract user ID from session if available
+	userID, _, err := getUserFromSession(r)
+	hasUser := err == nil && userID > 0
+
+	var ventaRequest struct {
+		IDTipoEntrada int     `json:"id_tipo_entrada"`
+		IDEVENTO      int     `json:"id_evento"`
+		MontoPagado   float64 `json:"monto_pagado"`
+		Cantidad      int     `json:"cantidad"`
+	}
+	
+	if err := json.NewDecoder(r.Body).Decode(&ventaRequest); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
+	// Si la cantidad no está especificada, usar 1 como valor por defecto
+	if ventaRequest.Cantidad <= 0 {
+		ventaRequest.Cantidad = 1
+	}
+
 	// Verificar stock disponible
 	var stockActual int
-	err := db.DB.QueryRow("SELECT stock_actual FROM tipos_entrada WHERE id = $1", v.IDTipoEntrada).Scan(&stockActual)
+	err = db.DB.QueryRow("SELECT stock_actual FROM tipos_entrada WHERE id = $1", ventaRequest.IDTipoEntrada).Scan(&stockActual)
 	if err != nil {
 		http.Error(w, "Tipo de entrada no encontrado", http.StatusNotFound)
 		return
 	}
 	
-	if stockActual <= 0 {
-		http.Error(w, "No hay stock disponible para este tipo de entrada", http.StatusBadRequest)
+	if stockActual < ventaRequest.Cantidad {
+		http.Error(w, "No hay suficiente stock disponible para este tipo de entrada", http.StatusBadRequest)
 		return
 	}
 
 	// Registrar la venta
-	query := `INSERT INTO ventas (id_tipo_entrada, id_evento, monto_pagado) VALUES ($1, $2, $3) RETURNING id_venta`
-	err = db.DB.QueryRow(query, v.IDTipoEntrada, v.IDEVENTO, v.MontoPagado).Scan(&v.ID)
+	var query string
+	var nuevaVentaID int
+	
+	if hasUser {
+		// If user is logged in, associate the sale with the user
+		query = `INSERT INTO ventas (id_tipo_entrada, id_evento, monto_pagado, user_id) VALUES ($1, $2, $3, $4) RETURNING id_venta`
+		err = db.DB.QueryRow(query, ventaRequest.IDTipoEntrada, ventaRequest.IDEVENTO, ventaRequest.MontoPagado, userID).Scan(&nuevaVentaID)
+	} else {
+		// If user is not logged in, register the sale without user association
+		query = `INSERT INTO ventas (id_tipo_entrada, id_evento, monto_pagado) VALUES ($1, $2, $3) RETURNING id_venta`
+		err = db.DB.QueryRow(query, ventaRequest.IDTipoEntrada, ventaRequest.IDEVENTO, ventaRequest.MontoPagado).Scan(&nuevaVentaID)
+	}
+	
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
 	// Actualizar stock
-	_, err = db.DB.Exec("UPDATE tipos_entrada SET stock_actual = stock_actual - 1 WHERE id = $1", v.IDTipoEntrada)
+	_, err = db.DB.Exec("UPDATE tipos_entrada SET stock_actual = stock_actual - $1 WHERE id = $2", ventaRequest.Cantidad, ventaRequest.IDTipoEntrada)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
+	// Preparar respuesta
+	response := map[string]interface{}{
+		"id_venta": nuevaVentaID,
+		"id_tipo_entrada": ventaRequest.IDTipoEntrada,
+		"id_evento": ventaRequest.IDEVENTO,
+		"monto_pagado": ventaRequest.MontoPagado,
+		"cantidad": ventaRequest.Cantidad,
+	}
+	
+	if hasUser {
+		response["user_id"] = userID
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(v)
+	json.NewEncoder(w).Encode(response)
+}
+
+// getSessionID extracts the session ID from the request
+func getSessionID(r *http.Request) string {
+	// Try to get session ID from Authorization header (Bearer token format)
+	authHeader := r.Header.Get("Authorization")
+	if authHeader != "" && strings.HasPrefix(authHeader, "Bearer ") {
+		return strings.TrimPrefix(authHeader, "Bearer ")
+	}
+	
+	// Try to get session ID from a custom header
+	sessionID := r.Header.Get("X-Session-ID")
+	if sessionID != "" {
+		return sessionID
+	}
+	
+	// Try to get session ID from cookie
+	cookie, err := r.Cookie("session_id")
+	if err == nil {
+		return cookie.Value
+	}
+	
+	return ""
+}
+
+// getUserFromSession validates the session and returns the user ID
+func getUserFromSession(r *http.Request) (int, string, error) {
+	sessionID := getSessionID(r)
+	if sessionID == "" {
+		return 0, "", fmt.Errorf("no session ID provided")
+	}
+
+	userID, email, err := utils.ValidateSession(sessionID)
+	if err != nil {
+		return 0, "", err
+	}
+
+	return userID, email, nil
 }
 
 func SearchTiposEntrada(w http.ResponseWriter, r *http.Request) {
@@ -192,8 +271,8 @@ func SearchTiposEntrada(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Escapar caracteres especiales para evitar problemas con LIKE
-	escapedQuery := strings.ReplaceAll(query, `%`, `\%`)
-	escapedQuery = strings.ReplaceAll(escapedQuery, `_`, `\_`)
+	escapedQuery := strings.ReplaceAll(query, `%`, `\\%`)
+	escapedQuery = strings.ReplaceAll(escapedQuery, `_`, `\\_`)
 	// Agregar comodines para búsqueda parcial
 	likeQuery := "%" + escapedQuery + "%"
 

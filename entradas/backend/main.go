@@ -25,6 +25,12 @@ func enableCORS(next http.HandlerFunc) http.HandlerFunc {
 func main() {
 	db.InitDB()
 
+	// Rutas de autenticación
+	http.HandleFunc("/api/auth/register", enableCORS(handlers.Register))
+	http.HandleFunc("/api/auth/login", enableCORS(handlers.Login))
+	http.HandleFunc("/api/auth/logout", enableCORS(handlers.Logout))
+	http.HandleFunc("/api/auth/tickets", enableCORS(handlers.RequireAuth(handlers.GetUserTickets)))
+
 	// Rutas para eventos
 	http.HandleFunc("/api/eventos", enableCORS(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -64,7 +70,7 @@ func main() {
 		case "GET":
 			handlers.GetVentas(w, r)
 		case "POST":
-			handlers.CreateVenta(w, r)
+			handlers.CreateVenta(w, r) // This function will need to be updated to associate with user
 		default:
 			http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
 		}
